@@ -87,8 +87,12 @@ class AppUI:
 
     def update_status(self, text):
         self.status_var.set(text)
-        if "Scanning" in text or "Connected" in text:
+        if "Connected" in text:
             self.status_label.config(fg="#A6E3A1")
+        elif "Error" in text or "Mati" in text:
+            self.status_label.config(fg="#F38BA8")
+        elif "Scanning" in text or "Connecting" in text:
+            self.status_label.config(fg="#F9E2AF")
         else:
             self.status_label.config(fg=self.accent_color)
 

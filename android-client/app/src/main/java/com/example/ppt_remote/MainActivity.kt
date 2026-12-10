@@ -1,7 +1,12 @@
 package com.example.ppt_remote
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -56,13 +61,38 @@ class MainActivity : ComponentActivity() {
     }
 
     private var isServiceRunning by mutableStateOf(false)
+    private var isBluetoothEnabled by mutableStateOf(true)
     private var isBackgroundVolumeEnabled by mutableStateOf(false)
     private var showAboutDialog by mutableStateOf(false)
     private var showPrivacyDialog by mutableStateOf(false)
     private var showExitDialog by mutableStateOf(false)
+    private var pendingStartAfterEnableBluetooth = false
     private val appVersionName by lazy {
         @Suppress("DEPRECATION")
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    }
+
+    private val enableBluetoothLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        isBluetoothEnabled = isBluetoothOn()
+        if (isBluetoothEnabled && pendingStartAfterEnableBluetooth) {
+            pendingStartAfterEnableBluetooth = false
+            startPresentationService()
+        } else {
+            pendingStartAfterEnableBluetooth = false
+            if (!isBluetoothEnabled) {
+                Toast.makeText(this, "Bluetooth harus menyala untuk menjalankan remote.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                isBluetoothEnabled = isBluetoothOn()
+            }
+        }
     }
 
     private val requiredPermissions = mutableListOf<String>().apply {
@@ -83,7 +113,7 @@ class MainActivity : ComponentActivity() {
     ) { permissions ->
         val allGranted = permissions.entries.all { it.value }
         if (allGranted) {
-            startPresentationService()
+            ensureBluetoothEnabledAndStart()
         } else {
             Toast.makeText(this, "Permissions denied! Cannot start service.", Toast.LENGTH_LONG).show()
         }
@@ -93,7 +123,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         isServiceRunning = PresentationService.isRunning
+        isBluetoothEnabled = isBluetoothOn()
         updateBackgroundVolumeStatus()
+
+        val btFilter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(bluetoothStateReceiver, btFilter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(bluetoothStateReceiver, btFilter)
+        }
 
         // Keep the screen on so the app doesn't go to sleep and volume keys keep working
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -109,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                val bleStatus by PresentationService.statusFlow.collectAsState()
                 // Modern Dark Gradient Background
                 val backgroundBrush = Brush.verticalGradient(
                     colors = listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364))
@@ -145,8 +184,19 @@ class MainActivity : ComponentActivity() {
                                     color = Color.White,
                                     letterSpacing = androidx.compose.ui.unit.TextUnit(3f, androidx.compose.ui.unit.TextUnitType.Sp)
                                 )
-                                if (isServiceRunning) {
-                                    Text("Terhubung & Berjalan", color = Color(0xFF00E676), modifier = Modifier.padding(top = 4.dp))
+                                if (!isBluetoothEnabled) {
+                                    Text("Bluetooth Mati", color = Color(0xFFFF5252), modifier = Modifier.padding(top = 4.dp), fontWeight = FontWeight.SemiBold)
+                                } else if (isServiceRunning) {
+                                    when (bleStatus) {
+                                        PresentationService.BleStatus.CONNECTED ->
+                                            Text("Terhubung ke PC", color = Color(0xFF00E676), modifier = Modifier.padding(top = 4.dp), fontWeight = FontWeight.SemiBold)
+                                        PresentationService.BleStatus.BLUETOOTH_OFF ->
+                                            Text("Bluetooth Mati", color = Color(0xFFFF5252), modifier = Modifier.padding(top = 4.dp), fontWeight = FontWeight.SemiBold)
+                                        PresentationService.BleStatus.ERROR ->
+                                            Text("Gagal memulai Bluetooth", color = Color(0xFFFF5252), modifier = Modifier.padding(top = 4.dp), fontWeight = FontWeight.SemiBold)
+                                        else ->
+                                            Text("Menunggu koneksi PC...", color = Color(0xFFFFD54F), modifier = Modifier.padding(top = 4.dp))
+                                    }
                                 } else {
                                     Text("Layanan Berhenti", color = Color.LightGray, modifier = Modifier.padding(top = 4.dp))
                                 }
@@ -158,6 +208,40 @@ class MainActivity : ComponentActivity() {
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Keluar ✕", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        // Bluetooth Off Warning Banner
+                        if (!isBluetoothEnabled) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0x33FF5252)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF5252))
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        "Bluetooth Belum Menyala",
+                                        color = Color(0xFFFF8A80),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        "Nyalakan Bluetooth di HP agar laptop/PC bisa menemukan dan terhubung ke PPT Remote.",
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Button(
+                                        onClick = { requestEnableBluetooth(startAfterEnable = false) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252)),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("Nyalakan Bluetooth", color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
 
@@ -319,9 +403,38 @@ class MainActivity : ComponentActivity() {
         }
 
         if (allGranted) {
-            startPresentationService()
+            ensureBluetoothEnabledAndStart()
         } else {
             permissionLauncher.launch(requiredPermissions)
+        }
+    }
+
+    private fun isBluetoothOn(): Boolean {
+        val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        return btManager?.adapter?.isEnabled == true
+    }
+
+    private fun ensureBluetoothEnabledAndStart() {
+        val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = btManager?.adapter
+        if (adapter == null) {
+            Toast.makeText(this, "Perangkat ini tidak mendukung Bluetooth.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!adapter.isEnabled) {
+            requestEnableBluetooth(startAfterEnable = true)
+            return
+        }
+        startPresentationService()
+    }
+
+    private fun requestEnableBluetooth(startAfterEnable: Boolean) {
+        pendingStartAfterEnableBluetooth = startAfterEnable
+        try {
+            enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        } catch (e: SecurityException) {
+            pendingStartAfterEnableBluetooth = false
+            Toast.makeText(this, "Izin Bluetooth diperlukan untuk menyalakan Bluetooth.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -356,7 +469,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isServiceRunning = PresentationService.isRunning
+        isBluetoothEnabled = isBluetoothOn()
         updateBackgroundVolumeStatus()
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(bluetoothStateReceiver)
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
     }
 
     private fun updateBackgroundVolumeStatus() {

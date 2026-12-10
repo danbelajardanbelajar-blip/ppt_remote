@@ -1,10 +1,11 @@
 import asyncio
-from bleak import BleakScanner, BleakClient
 import logging
+from bleak import BleakScanner, BleakClient
 
 # We will look for this Service UUID advertised by the Android app
 SERVICE_UUID = "0000ffe0-0000-1000-8000-00805f9b34fb"
 CHARACTERISTIC_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb"
+
 
 class BluetoothManager:
     def __init__(self, on_status_change, on_command_received):
@@ -14,53 +15,92 @@ class BluetoothManager:
         self.is_running = False
 
     async def start(self):
+        if self.is_running:
+            return
         self.is_running = True
         while self.is_running:
             try:
                 self.on_status_change("Status: Scanning...")
                 logging.info("Scanning for PPT Remote...")
-                
+
                 devices_dict = await BleakScanner.discover(timeout=5.0, return_adv=True)
                 target_device = None
                 for address, (d, adv) in devices_dict.items():
-                    if d.name == "PPT Remote" or adv.local_name == "PPT Remote" or SERVICE_UUID.lower() in [u.lower() for u in adv.service_uuids]:
+                    adv_uuids = [u.lower() for u in (adv.service_uuids or [])]
+                    if (
+                        d.name == "PPT Remote"
+                        or adv.local_name == "PPT Remote"
+                        or SERVICE_UUID.lower() in adv_uuids
+                    ):
                         target_device = d
                         break
-                
+
                 if not target_device:
-                    await asyncio.sleep(2)
+                    await asyncio.sleep(1.5)
                     continue
 
-                self.on_status_change(f"Status: Connecting to {target_device.name}...")
+                device_label = target_device.name or target_device.address
+                self.on_status_change(f"Status: Connecting to {device_label}...")
                 logging.info(f"Connecting to {target_device.address}...")
-                
-                # Pass the BLEDevice object directly to BleakClient
-                async with BleakClient(target_device) as client:
+
+                disconnected_event = asyncio.Event()
+
+                def on_disconnect(_client):
+                    logging.warning("BLE client disconnected callback triggered")
+                    disconnected_event.set()
+
+                async with BleakClient(
+                    target_device, disconnected_callback=on_disconnect, timeout=10.0
+                ) as client:
                     self.client = client
-                    self.on_status_change(f"Status: Connected to {target_device.name}")
-                    logging.info(f"Connected to {target_device.name}")
-                    
-                    def notification_handler(sender, data):
+                    self.on_status_change(f"Status: Connected to {device_label}")
+                    logging.info(f"Connected to {device_label}")
+
+                    def notification_handler(_sender, data):
                         command = data.decode("utf-8").strip()
                         self.on_command_received(command)
 
                     await client.start_notify(CHARACTERISTIC_UUID, notification_handler)
-                    
-                    while self.is_running and client.is_connected:
+
+                    idle_seconds = 0
+                    while self.is_running and client.is_connected and not disconnected_event.is_set():
                         await asyncio.sleep(1)
-                        
+                        idle_seconds += 1
+                        # Periodic GATT keepalive to detect silent/half-open drops when phone locks
+                        if idle_seconds >= 15:
+                            idle_seconds = 0
+                            await client.read_gatt_char(CHARACTERISTIC_UUID)
+
                     if client.is_connected:
-                        await client.stop_notify(CHARACTERISTIC_UUID)
+                        try:
+                            await client.stop_notify(CHARACTERISTIC_UUID)
+                        except Exception:
+                            pass
                     self.client = None
-                    self.on_status_change("Status: Disconnected")
+                    if self.is_running:
+                        self.on_status_change("Status: Disconnected (Reconnecting...)")
             except Exception as e:
-                logging.error(f"Bluetooth Error: {e}")
-                import traceback
-                traceback.print_exc()
-                self.on_status_change(f"Error: {e}")
+                self.client = None
+                msg = str(e)
+                logging.error(f"Bluetooth Error: {msg}")
+                lower = msg.lower()
+                if (
+                    "not ready" in lower
+                    or "not available" in lower
+                    or "radio" in lower
+                    or "turned off" in lower
+                    or "winerror -2147020577" in lower
+                ):
+                    self.on_status_change("Status: Bluetooth PC Mati! Nyalakan Bluetooth")
+                else:
+                    self.on_status_change(f"Error: {msg}")
                 await asyncio.sleep(3)
 
     async def stop(self):
         self.is_running = False
         if self.client and self.client.is_connected:
-            await self.client.disconnect()
+            try:
+                await self.client.disconnect()
+            except Exception:
+                pass
+        self.client = None

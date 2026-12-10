@@ -4,61 +4,138 @@ import android.annotation.SuppressLint
 import android.app.*
 import android.bluetooth.*
 import android.bluetooth.le.*
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.media.MediaMetadata
 import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelUuid
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
-
-import android.content.pm.ServiceInfo
 
 class PresentationService : Service() {
 
+    enum class BleStatus {
+        STOPPED,
+        BLUETOOTH_OFF,
+        ADVERTISING,
+        CONNECTED,
+        ERROR
+    }
+
     private val CHANNEL_ID = "PresentationServiceChannel"
-    private lateinit var mediaSession: MediaSession
-    
+    private var mediaSession: MediaSession? = null
+
     private var bluetoothManager: BluetoothManager? = null
     private var bluetoothGattServer: BluetoothGattServer? = null
     private var bluetoothLeAdvertiser: BluetoothLeAdvertiser? = null
     private var connectedDevice: BluetoothDevice? = null
+    private var isAdvertising = false
 
     // UUIDs must match the Windows Server exactly
     private val SERVICE_UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
     private val CHARACTERISTIC_UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
-    
+
     private var characteristic: BluetoothGattCharacteristic? = null
-    
-    private var wakeLock: android.os.PowerManager.WakeLock? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var receiversRegistered = false
 
     companion object {
         var isRunning: Boolean = false
             private set
+        val statusFlow = MutableStateFlow(BleStatus.STOPPED)
+        val connectedDeviceNameFlow = MutableStateFlow<String?>(null)
+    }
+
+    private val systemEventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    when (state) {
+                        BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
+                            Log.w("BLE", "Bluetooth turned OFF")
+                            connectedDevice = null
+                            connectedDeviceNameFlow.value = null
+                            isAdvertising = false
+                            statusFlow.value = BleStatus.BLUETOOTH_OFF
+                            updateNotification("Bluetooth mati — nyalakan Bluetooth")
+                        }
+                        BluetoothAdapter.STATE_ON -> {
+                            Log.d("BLE", "Bluetooth turned ON, restarting GATT server")
+                            if (isRunning) {
+                                try {
+                                    setupBluetoothServer()
+                                } catch (e: SecurityException) {
+                                    Log.e("BLE", "Permission error restarting BLE: ${e.message}")
+                                }
+                            }
+                        }
+                    }
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    // Keep WakeLock & MediaSession priority active when screen locks
+                    acquireWakeLock()
+                    reactivateMediaSession()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    if (isRunning) {
+                        reactivateMediaSession()
+                    }
+                }
+            }
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         isRunning = true
         createNotificationChannel()
-        // Foreground service wajib ditampilkan segera — ini sesuai policy Google Play
-        // karena service diinisiasi langsung oleh user lewat tombol di UI
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(1, buildNotification("Menginisialisasi..."), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            startForeground(
+                1,
+                buildNotification("Menginisialisasi..."),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
         } else {
             startForeground(1, buildNotification("Menginisialisasi..."))
         }
+
+        registerSystemReceivers()
+
         try {
             setupBluetoothServer()
             setupMediaSession()
             acquireWakeLock()
         } catch (e: SecurityException) {
             Log.e("BLE", "Permission not granted: ${e.message}")
+            statusFlow.value = BleStatus.ERROR
+            updateNotification("Izin Bluetooth belum diberikan")
         }
+    }
+
+    private fun registerSystemReceivers() {
+        if (receiversRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(systemEventReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(systemEventReceiver, filter)
+        }
+        receiversRegistered = true
     }
 
     private fun buildNotification(status: String): Notification {
@@ -105,6 +182,8 @@ class PresentationService : Service() {
 
     private fun stopSelfAndNotification() {
         isRunning = false
+        statusFlow.value = BleStatus.STOPPED
+        connectedDeviceNameFlow.value = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -132,21 +211,46 @@ class PresentationService : Service() {
     @SuppressLint("MissingPermission")
     private fun setupBluetoothServer() {
         bluetoothManager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        val adapter = bluetoothManager?.adapter ?: return
+        val adapter = bluetoothManager?.adapter
+        if (adapter == null || !adapter.isEnabled) {
+            Log.w("BLE", "Bluetooth adapter unavailable or disabled")
+            connectedDevice = null
+            connectedDeviceNameFlow.value = null
+            statusFlow.value = BleStatus.BLUETOOTH_OFF
+            updateNotification("Bluetooth mati — nyalakan Bluetooth")
+            return
+        }
+
+        // Clean up any previous server/advertising instance before recreating
+        stopBleInternal()
 
         bluetoothLeAdvertiser = adapter.bluetoothLeAdvertiser
-        
+        if (bluetoothLeAdvertiser == null) {
+            Log.e("BLE", "BLE Advertiser unavailable on this device")
+            statusFlow.value = BleStatus.ERROR
+            updateNotification("Perangkat tidak mendukung BLE Peripheral")
+            return
+        }
+
         val gattServerCallback = object : BluetoothGattServerCallback() {
             override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
                 super.onConnectionStateChange(device, status, newState)
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     Log.d("BLE", "Device connected: ${device.address}")
                     connectedDevice = device
+                    connectedDeviceNameFlow.value = device.name ?: device.address
+                    statusFlow.value = BleStatus.CONNECTED
                     updateNotification("Terhubung ke PC")
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     Log.d("BLE", "Device disconnected: ${device.address}")
-                    connectedDevice = null
-                    updateNotification("Menunggu koneksi PC...")
+                    if (connectedDevice?.address == device.address) {
+                        connectedDevice = null
+                        connectedDeviceNameFlow.value = null
+                        statusFlow.value = if (adapter.isEnabled) BleStatus.ADVERTISING else BleStatus.BLUETOOTH_OFF
+                        updateNotification(
+                            if (adapter.isEnabled) "Menunggu koneksi PC..." else "Bluetooth mati — nyalakan Bluetooth"
+                        )
+                    }
                 }
             }
 
@@ -170,21 +274,21 @@ class PresentationService : Service() {
         }
 
         bluetoothGattServer = bluetoothManager?.openGattServer(this, gattServerCallback)
-        
+
         val service = BluetoothGattService(SERVICE_UUID, BluetoothGattService.SERVICE_TYPE_PRIMARY)
         characteristic = BluetoothGattCharacteristic(
             CHARACTERISTIC_UUID,
             BluetoothGattCharacteristic.PROPERTY_READ or BluetoothGattCharacteristic.PROPERTY_NOTIFY,
             BluetoothGattCharacteristic.PERMISSION_READ
         )
-        
+
         val cccdUuid = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         val descriptor = BluetoothGattDescriptor(
             cccdUuid,
             BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE
         )
         characteristic?.addDescriptor(descriptor)
-        
+
         service.addCharacteristic(characteristic)
         bluetoothGattServer?.addService(service)
 
@@ -195,34 +299,41 @@ class PresentationService : Service() {
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
             .build()
 
+        // Keep primary packet under 31 bytes (UUID only); put device name in scan response.
         val data = AdvertiseData.Builder()
-            .setIncludeDeviceName(true)
-            .addServiceUuid(android.os.ParcelUuid(SERVICE_UUID))
+            .setIncludeDeviceName(false)
+            .addServiceUuid(ParcelUuid(SERVICE_UUID))
             .build()
 
-        bluetoothLeAdvertiser?.startAdvertising(settings, data, advertiseCallback)
+        val scanResponse = AdvertiseData.Builder()
+            .setIncludeDeviceName(true)
+            .build()
+
+        bluetoothLeAdvertiser?.startAdvertising(settings, data, scanResponse, advertiseCallback)
+        statusFlow.value = BleStatus.ADVERTISING
         updateNotification("Menunggu koneksi PC...")
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) {
+            isAdvertising = true
             Log.d("BLE", "Advertising started successfully")
         }
+
         override fun onStartFailure(errorCode: Int) {
+            isAdvertising = false
             Log.e("BLE", "Advertising failed: $errorCode")
+            statusFlow.value = BleStatus.ERROR
+            updateNotification("Gagal broadcast Bluetooth ($errorCode)")
         }
     }
 
     private fun setupMediaSession() {
-        mediaSession = MediaSession(this, "PPTRemoteSession")
-        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-        
-        val stateBuilder = PlaybackState.Builder()
-            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE)
-            .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
-        mediaSession.setPlaybackState(stateBuilder.build())
-        
-        mediaSession.setMetadata(MediaMetadata.Builder().build())
+        val session = MediaSession(this, "PPTRemoteSession")
+        @Suppress("DEPRECATION")
+        session.setFlags(
+            MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+        )
 
         val volumeProvider = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 50) {
             override fun onAdjustVolume(direction: Int) {
@@ -233,9 +344,20 @@ class PresentationService : Service() {
                 }
             }
         }
-        
-        mediaSession.setPlaybackToRemote(volumeProvider)
-        mediaSession.isActive = true
+
+        session.setPlaybackToRemote(volumeProvider)
+        mediaSession = session
+        reactivateMediaSession()
+    }
+
+    private fun reactivateMediaSession() {
+        val session = mediaSession ?: return
+        val stateBuilder = PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE)
+            .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
+        session.setPlaybackState(stateBuilder.build())
+        session.setMetadata(MediaMetadata.Builder().build())
+        session.isActive = true
     }
 
     @SuppressLint("MissingPermission")
@@ -243,21 +365,58 @@ class PresentationService : Service() {
         val dev = connectedDevice ?: return
         val char = characteristic ?: return
         val gatt = bluetoothGattServer ?: return
-        
+
+        acquireWakeLock()
         Log.d("BLE", "Sending command: $cmd")
-        char.value = cmd.toByteArray(Charsets.UTF_8)
-        gatt.notifyCharacteristicChanged(dev, char, false)
+        val payload = cmd.toByteArray(Charsets.UTF_8)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.notifyCharacteristicChanged(dev, char, false, payload)
+        } else {
+            @Suppress("DEPRECATION")
+            char.value = payload
+            @Suppress("DEPRECATION")
+            gatt.notifyCharacteristicChanged(dev, char, false)
+        }
     }
-    
+
     private fun updateNotification(text: String) {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(1, buildNotification(text))
     }
 
     @SuppressLint("MissingPermission")
+    private fun stopBleInternal() {
+        try {
+            if (isAdvertising) {
+                bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
+                isAdvertising = false
+            }
+        } catch (e: Exception) {
+            Log.e("BLE", "Error stopping advertising: ${e.message}")
+        }
+        try {
+            bluetoothGattServer?.close()
+            bluetoothGattServer = null
+        } catch (e: Exception) {
+            Log.e("BLE", "Error closing GATT server: ${e.message}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        statusFlow.value = BleStatus.STOPPED
+        connectedDeviceNameFlow.value = null
+
+        if (receiversRegistered) {
+            try {
+                unregisterReceiver(systemEventReceiver)
+            } catch (_: Exception) {
+            }
+            receiversRegistered = false
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -270,23 +429,23 @@ class PresentationService : Service() {
 
         releaseWakeLock()
         try {
-            mediaSession.isActive = false
-            mediaSession.release()
+            mediaSession?.isActive = false
+            mediaSession?.release()
+            mediaSession = null
         } catch (e: Exception) {
             Log.e("BLE", "Error releasing mediaSession: ${e.message}")
         }
-        try {
-            bluetoothLeAdvertiser?.stopAdvertising(advertiseCallback)
-            bluetoothGattServer?.close()
-        } catch (e: Exception) {
-            Log.e("BLE", "Error closing bluetooth: ${e.message}")
-        }
+        stopBleInternal()
     }
 
     private fun acquireWakeLock() {
-        val powerManager = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-        wakeLock = powerManager.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "PPTRemote::WakeLock")
-        wakeLock?.acquire(10 * 60 * 1000L /*10 minutes max*/)
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (wakeLock == null) {
+            wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PPTRemote::WakeLock")
+        }
+        if (wakeLock?.isHeld != true) {
+            wakeLock?.acquire(4 * 60 * 60 * 1000L /* 4 hours max */)
+        }
     }
 
     private fun releaseWakeLock() {
