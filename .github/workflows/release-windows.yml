@@ -1,0 +1,102 @@
+name: Release Windows Server
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number (without v, e.g. 1.0.5)'
+        required: true
+        default: '1.0.5'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $v = "${{ github.ref_name }}".TrimStart('v')
+          } else {
+            $v = "${{ inputs.version }}".TrimStart('v')
+          }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        working-directory: windows-server
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build executable with PyInstaller
+        working-directory: windows-server
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onedir --noupx --windowed `
+            --name "ppt_remote" `
+            --hidden-import bleak `
+            --hidden-import bleak.backends.winrt.client `
+            --hidden-import bleak.backends.winrt.scanner `
+            --clean main.py
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-Not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Inno Setup installer
+        working-directory: windows-server
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer.iss
+
+      - name: Package portable ZIP and SHA256 checksums
+        working-directory: windows-server
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          Compress-Archive -Path "dist\ppt_remote\*" -DestinationPath "Output\PPT_Remote_Windows_Portable_$v.zip" -Force
+          Set-Location Output
+          Get-FileHash "PPT_Remote_Setup_$v.exe", "PPT_Remote_Windows_Portable_$v.zip" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Out-File -Encoding ascii "SHA256SUMS.txt"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppt-remote-windows-${{ steps.ver.outputs.version }}
+          path: |
+            windows-server/Output/PPT_Remote_Setup_*.exe
+            windows-server/Output/PPT_Remote_Windows_Portable_*.zip
+            windows-server/Output/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            windows-server/Output/PPT_Remote_Setup_*.exe
+            windows-server/Output/PPT_Remote_Windows_Portable_*.zip
+            windows-server/Output/SHA256SUMS.txt

@@ -1,0 +1,34 @@
+<resources>
+    <string name="accessibility_service_description">PPT Remote uses Accessibility Service to change slides with the Volume Up and Volume Down buttons while the remote is running, including when the app is in the background.</string>
+    <string name="accessibility_setup">Enable background volume buttons</string>
+    <string name="accessibility_disclosure_title">Accessibility Service use</string>
+    <string name="accessibility_disclosure_message">PPT Remote uses Android Accessibility Service to receive hardware key presses, including when the app is in the background. While the remote is running, Volume Up advances one slide and Volume Down goes back one slide. Other keys are ignored.\n\nThe app does not read screen content or store key press data. It only sends slide commands over Bluetooth to the connected PC.\n\nChoose Not now to keep using the on-screen slide controls.</string>
+    <string name="accessibility_disclosure_confirm">I agree</string>
+    <string name="accessibility_disclosure_cancel">Not now</string>
+
+    <!-- Accessibility Disclosure Screen (dedicated full-screen) -->
+    <string name="disclosure_screen_title">Accessibility Service Permission</string>
+    <string name="disclosure_screen_confirm">Agree &amp; Open Accessibility Settings</string>
+    <string name="disclosure_screen_cancel">No, Use On-Screen Controls Only</string>
+
+    <!-- What section -->
+    <string name="disclosure_section_what">WHAT THIS APP ACCESSES</string>
+    <string name="disclosure_bullet_keypress">Only detects Volume Up and Volume Down hardware key presses</string>
+    <string name="disclosure_bullet_no_screen">Does not read or monitor your screen content</string>
+    <string name="disclosure_bullet_no_data">Does not record, store, or transmit keystrokes or any personal data</string>
+    <string name="disclosure_bullet_local_only">All processing happens locally on your device</string>
+
+    <!-- How section -->
+    <string name="disclosure_section_how">HOW YOUR DATA IS USED</string>
+    <string name="disclosure_how_bullet_volume">Volume Up → next slide command; Volume Down → previous slide command</string>
+    <string name="disclosure_how_bullet_ble">Commands are sent via Bluetooth directly to the connected PC — not through the internet</string>
+    <string name="disclosure_how_bullet_no_other">All other keys are completely ignored by the app</string>
+
+    <!-- Control section -->
+    <string name="disclosure_section_control">YOUR CONTROL</string>
+    <string name="disclosure_control_bullet_disable">You can disable this Accessibility Service at any time in Settings → Accessibility</string>
+    <string name="disclosure_control_bullet_revoke">Disabling the service removes all access; on-screen slide controls continue to work</string>
+
+    <!-- Privacy note -->
+    <string name="disclosure_privacy_note">By continuing, you agree to our Privacy Policy. PPT Remote does not process data outside your device.</string>
+</resources>

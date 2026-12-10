@@ -1,0 +1,25 @@
+# Python / Windows Server
+windows-server/venv/
+windows-server/build/
+windows-server/dist/
+windows-server/Output/
+windows-server/__pycache__/
+*.pyc
+*.pyo
+*.spec
+
+# Android / Gradle
+android-client/.gradle/
+android-client/build/
+android-client/app/build/
+android-client/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Test / Env / IDE
+test_env/
+.idea/
+.vscode/
+*.log

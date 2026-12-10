@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name" translatable="false">PPT Remote</string>
+
+    <string name="accessibility_service_description">PPT Remote menggunakan Layanan Aksesibilitas untuk mengganti slide dengan tombol Volume Atas dan Volume Bawah ketika remote berjalan, termasuk saat aplikasi berada di latar belakang.</string>
+    <string name="accessibility_setup">Aktifkan tombol volume di latar belakang</string>
+    <string name="accessibility_disclosure_title">Penggunaan Layanan Aksesibilitas</string>
+    <string name="accessibility_disclosure_message">PPT Remote memakai Layanan Aksesibilitas Android untuk menerima penekanan tombol fisik, termasuk saat aplikasi berada di latar belakang. Saat remote berjalan, Volume Atas maju satu slide dan Volume Bawah mundur satu slide. Tombol lain diabaikan.\n\nAplikasi tidak membaca isi layar atau menyimpan data tombol. Hanya perintah pindah slide yang dikirim lewat Bluetooth ke PC yang terhubung.\n\nPilih Tidak sekarang untuk tetap memakai kontrol slide di layar.</string>
+    <string name="accessibility_disclosure_confirm">Saya setuju</string>
+    <string name="accessibility_disclosure_cancel">Tidak sekarang</string>
+
+    <!-- Accessibility Disclosure Screen (dedicated full-screen) -->
+    <string name="disclosure_screen_title">Izin Layanan Aksesibilitas</string>
+    <string name="disclosure_screen_confirm">Setuju &amp; Buka Pengaturan Aksesibilitas</string>
+    <string name="disclosure_screen_cancel">Tidak, Gunakan Kontrol di Layar Saja</string>
+
+    <!-- What section -->
+    <string name="disclosure_section_what">APA YANG DIAKSES APLIKASI INI</string>
+    <string name="disclosure_bullet_keypress">Hanya mendeteksi penekanan tombol Volume Atas dan Volume Bawah</string>
+    <string name="disclosure_bullet_no_screen">Tidak membaca atau memantau isi layar Anda</string>
+    <string name="disclosure_bullet_no_data">Tidak merekam, menyimpan, atau mengirim ketikan atau data pribadi apa pun</string>
+    <string name="disclosure_bullet_local_only">Semua proses terjadi secara lokal di perangkat Anda</string>
+
+    <!-- How section -->
+    <string name="disclosure_section_how">BAGAIMANA DATA DIGUNAKAN</string>
+    <string name="disclosure_how_bullet_volume">Tombol Volume Atas → perintah slide berikutnya; Volume Bawah → slide sebelumnya</string>
+    <string name="disclosure_how_bullet_ble">Perintah dikirim via Bluetooth langsung ke PC yang terhubung — tidak melalui internet</string>
+    <string name="disclosure_how_bullet_no_other">Tombol lain sepenuhnya diabaikan oleh aplikasi</string>
+
+    <!-- Control section -->
+    <string name="disclosure_section_control">KENDALI ANDA</string>
+    <string name="disclosure_control_bullet_disable">Anda dapat menonaktifkan Layanan Aksesibilitas ini kapan saja di Pengaturan → Aksesibilitas</string>
+    <string name="disclosure_control_bullet_revoke">Menonaktifkan layanan menghapus semua akses; kontrol slide via layar tetap berfungsi</string>
+
+    <!-- Privacy note -->
+    <string name="disclosure_privacy_note">Dengan melanjutkan, Anda menyetujui Kebijakan Privasi kami. PPT Remote tidak memproses data di luar perangkat Anda.</string>
+</resources>

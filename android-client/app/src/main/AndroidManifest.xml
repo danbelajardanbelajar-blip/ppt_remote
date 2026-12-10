@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Bluetooth permissions untuk Android 12+ (API 31+) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- Bluetooth permissions untuk Android < 12 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- foregroundServiceType harus sesuai dengan deklarasi di <service> -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.PptRemote">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            AccessibilityDisclosureActivity: Dedicated prominent disclosure screen.
+            Required by Google Play Accessibility API policy.
+            Launched:
+              1. By system as settingsActivity from Accessibility Settings page.
+              2. By MainActivity before directing user to Accessibility Settings.
+            android:exported="true" is required so the system can launch it as settingsActivity.
+        -->
+        <activity
+            android:name=".AccessibilityDisclosureActivity"
+            android:exported="true"
+            android:label="@string/disclosure_screen_title" />
+
+        <!--
+            PresentationService: Foreground Service tipe connectedDevice.
+            Fungsi: mengelola koneksi BLE ke PC dan menerima perintah ganti slide.
+            Diinisiasi langsung oleh user melalui tombol "MULAI REMOTE" di UI.
+        -->
+        <service
+            android:name=".PresentationService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!--
+            PptAccessibilityService: Accessibility Service.
+            Fungsi: HANYA mendeteksi tombol Volume Atas/Bawah untuk ganti slide.
+            Tidak merekam input lain, tidak memantau layar, tidak mengumpulkan data.
+            android:exported="true" wajib agar sistem Android bisa bind service ini.
+        -->
+        <service
+            android:name=".PptAccessibilityService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:description="@string/accessibility_service_description"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+
+</manifest>
