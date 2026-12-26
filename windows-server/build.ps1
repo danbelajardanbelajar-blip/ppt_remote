@@ -18,7 +18,12 @@ Write-Host "Build complete. Executable is located in dist/ppt_remote/"
 # Build Inno Setup installer if ISCC.exe is installed
 $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 if (Test-Path $iscc) {
-    & $iscc "installer.iss"
+    # Keep the installer version in step with the Android app
+    $gradle = Get-Content "..\android-client\app\build.gradle.kts" -Raw
+    if ($gradle -notmatch 'versionName\s*=\s*"([^"]+)"') {
+        throw "versionName not found in build.gradle.kts"
+    }
+    & $iscc "/DMyAppVersion=$($Matches[1])" "installer.iss"
     Write-Host "Installer complete. Output is located in Output/"
 } else {
     Write-Host "Inno Setup 6 not found at '$iscc'. Skipping installer creation."

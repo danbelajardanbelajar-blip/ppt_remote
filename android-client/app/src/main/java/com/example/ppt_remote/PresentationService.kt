@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelUuid
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,16 +41,23 @@ class PresentationService : Service() {
     private var bluetoothLeAdvertiser: BluetoothLeAdvertiser? = null
     private var connectedDevice: BluetoothDevice? = null
     private var isAdvertising = false
+    private var isAdvertisingDeviceName = false
 
     // UUIDs must match the Windows Server exactly
     private val SERVICE_UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
     private val CHARACTERISTIC_UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
+
+    // Standard descriptor a client writes to in order to subscribe to notifications
+    private val CCCD_UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
     private var characteristic: BluetoothGattCharacteristic? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var receiversRegistered = false
 
     companion object {
+        private const val KEY_REPEAT_WINDOW_MS = 150L
+
+        @Volatile
         var isRunning: Boolean = false
             private set
         val statusFlow = MutableStateFlow(BleStatus.STOPPED)
@@ -68,7 +76,7 @@ class PresentationService : Service() {
                             connectedDeviceNameFlow.value = null
                             isAdvertising = false
                             statusFlow.value = BleStatus.BLUETOOTH_OFF
-                            updateNotification("Bluetooth mati — nyalakan Bluetooth")
+                            updateNotification(getString(R.string.notification_bluetooth_off))
                         }
                         BluetoothAdapter.STATE_ON -> {
                             Log.d("BLE", "Bluetooth turned ON, restarting GATT server")
@@ -103,11 +111,11 @@ class PresentationService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 1,
-                buildNotification("Menginisialisasi..."),
+                buildNotification(getString(R.string.notification_initializing)),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
             )
         } else {
-            startForeground(1, buildNotification("Menginisialisasi..."))
+            startForeground(1, buildNotification(getString(R.string.notification_initializing)))
         }
 
         registerSystemReceivers()
@@ -119,7 +127,7 @@ class PresentationService : Service() {
         } catch (e: SecurityException) {
             Log.e("BLE", "Permission not granted: ${e.message}")
             statusFlow.value = BleStatus.ERROR
-            updateNotification("Izin Bluetooth belum diberikan")
+            updateNotification(getString(R.string.notification_permission_missing))
         }
     }
 
@@ -160,7 +168,7 @@ class PresentationService : Service() {
             .setContentText(status)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Hentikan", stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.notification_stop), stopPendingIntent)
             .setOngoing(true)
             .build()
     }
@@ -200,7 +208,7 @@ class PresentationService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val serviceChannel = NotificationChannel(
                 CHANNEL_ID,
-                "PPT Remote Service Channel",
+                getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
@@ -217,7 +225,7 @@ class PresentationService : Service() {
             connectedDevice = null
             connectedDeviceNameFlow.value = null
             statusFlow.value = BleStatus.BLUETOOTH_OFF
-            updateNotification("Bluetooth mati — nyalakan Bluetooth")
+            updateNotification(getString(R.string.notification_bluetooth_off))
             return
         }
 
@@ -228,7 +236,7 @@ class PresentationService : Service() {
         if (bluetoothLeAdvertiser == null) {
             Log.e("BLE", "BLE Advertiser unavailable on this device")
             statusFlow.value = BleStatus.ERROR
-            updateNotification("Perangkat tidak mendukung BLE Peripheral")
+            updateNotification(getString(R.string.notification_ble_unsupported))
             return
         }
 
@@ -236,22 +244,32 @@ class PresentationService : Service() {
             override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
                 super.onConnectionStateChange(device, status, newState)
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    // This also fires for unrelated BLE devices such as smartwatches. The PC
+                    // is the device that subscribes, see onDescriptorWriteRequest.
                     Log.d("BLE", "Device connected: ${device.address}")
-                    connectedDevice = device
-                    connectedDeviceNameFlow.value = device.name ?: device.address
-                    statusFlow.value = BleStatus.CONNECTED
-                    updateNotification("Terhubung ke PC")
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     Log.d("BLE", "Device disconnected: ${device.address}")
-                    if (connectedDevice?.address == device.address) {
-                        connectedDevice = null
-                        connectedDeviceNameFlow.value = null
-                        statusFlow.value = if (adapter.isEnabled) BleStatus.ADVERTISING else BleStatus.BLUETOOTH_OFF
-                        updateNotification(
-                            if (adapter.isEnabled) "Menunggu koneksi PC..." else "Bluetooth mati — nyalakan Bluetooth"
-                        )
-                    }
+                    onPcUnsubscribed(device)
                 }
+            }
+
+            private fun onPcSubscribed(device: BluetoothDevice) {
+                if (!isRunning) return
+                Log.d("BLE", "PC subscribed: ${device.address}")
+                connectedDevice = device
+                connectedDeviceNameFlow.value = device.name ?: device.address
+                statusFlow.value = BleStatus.CONNECTED
+                updateNotification(getString(R.string.status_connected))
+            }
+
+            private fun onPcUnsubscribed(device: BluetoothDevice) {
+                if (!isRunning || connectedDevice?.address != device.address) return
+                connectedDevice = null
+                connectedDeviceNameFlow.value = null
+                statusFlow.value = if (adapter.isEnabled) BleStatus.ADVERTISING else BleStatus.BLUETOOTH_OFF
+                updateNotification(
+                    if (adapter.isEnabled) getString(R.string.status_waiting) else getString(R.string.notification_bluetooth_off)
+                )
             }
 
             override fun onCharacteristicReadRequest(
@@ -270,6 +288,12 @@ class PresentationService : Service() {
                 if (responseNeeded) {
                     bluetoothGattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
                 }
+                if (descriptor.uuid != CCCD_UUID) return
+                if (value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)) {
+                    onPcSubscribed(device)
+                } else if (value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)) {
+                    onPcUnsubscribed(device)
+                }
             }
         }
 
@@ -282,9 +306,8 @@ class PresentationService : Service() {
             BluetoothGattCharacteristic.PERMISSION_READ
         )
 
-        val cccdUuid = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         val descriptor = BluetoothGattDescriptor(
-            cccdUuid,
+            CCCD_UUID,
             BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE
         )
         characteristic?.addDescriptor(descriptor)
@@ -292,6 +315,14 @@ class PresentationService : Service() {
         service.addCharacteristic(characteristic)
         bluetoothGattServer?.addService(service)
 
+        startAdvertising(includeDeviceName = true)
+        statusFlow.value = BleStatus.ADVERTISING
+        updateNotification(getString(R.string.status_waiting))
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startAdvertising(includeDeviceName: Boolean) {
+        isAdvertisingDeviceName = includeDeviceName
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
             .setConnectable(true)
@@ -306,12 +337,10 @@ class PresentationService : Service() {
             .build()
 
         val scanResponse = AdvertiseData.Builder()
-            .setIncludeDeviceName(true)
+            .setIncludeDeviceName(includeDeviceName)
             .build()
 
         bluetoothLeAdvertiser?.startAdvertising(settings, data, scanResponse, advertiseCallback)
-        statusFlow.value = BleStatus.ADVERTISING
-        updateNotification("Menunggu koneksi PC...")
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {
@@ -323,8 +352,14 @@ class PresentationService : Service() {
         override fun onStartFailure(errorCode: Int) {
             isAdvertising = false
             Log.e("BLE", "Advertising failed: $errorCode")
+            if (!isRunning) return
+            if (errorCode == ADVERTISE_FAILED_DATA_TOO_LARGE && isAdvertisingDeviceName) {
+                // A long phone name does not fit; the PC finds us by service UUID anyway.
+                startAdvertising(includeDeviceName = false)
+                return
+            }
             statusFlow.value = BleStatus.ERROR
-            updateNotification("Gagal broadcast Bluetooth ($errorCode)")
+            updateNotification(getString(R.string.notification_advertise_failed, errorCode))
         }
     }
 
@@ -336,7 +371,18 @@ class PresentationService : Service() {
         )
 
         val volumeProvider = object : VolumeProvider(VOLUME_CONTROL_RELATIVE, 100, 50) {
+            private var lastDirection = 0
+            private var lastAdjustTime = 0L
+
             override fun onAdjustVolume(direction: Int) {
+                // No repeat count here, so recognise a held button by its rapid events.
+                if (direction != 0) {
+                    val now = SystemClock.elapsedRealtime()
+                    val isRepeat = direction == lastDirection && now - lastAdjustTime < KEY_REPEAT_WINDOW_MS
+                    lastDirection = direction
+                    lastAdjustTime = now
+                    if (isRepeat) return
+                }
                 if (direction == 1) {
                     sendCommand("CMD_NEXT")
                 } else if (direction == -1) {

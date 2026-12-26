@@ -4,16 +4,36 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -21,7 +41,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ppt_remote.theme.GlassBorder
+import com.example.ppt_remote.theme.GlassSurface
+import com.example.ppt_remote.theme.ObsidianBg
 import com.example.ppt_remote.theme.PptRemoteTheme
+import com.example.ppt_remote.theme.SkyPrimary
+import com.example.ppt_remote.theme.SkySoft
+import com.example.ppt_remote.theme.SlateSurface
+import com.example.ppt_remote.theme.TextMuted
+import com.example.ppt_remote.theme.TextPrimary
+import com.example.ppt_remote.theme.TextSecondary
 
 /**
  * AccessibilityDisclosureActivity
@@ -40,6 +69,10 @@ class AccessibilityDisclosureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             PptRemoteTheme {
                 AccessibilityDisclosureScreen(
@@ -65,7 +98,7 @@ private fun AccessibilityDisclosureScreen(
     onDecline: () -> Unit
 ) {
     val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364))
+        colors = listOf(SlateSurface, ObsidianBg)
     )
 
     Box(
@@ -79,88 +112,90 @@ private fun AccessibilityDisclosureScreen(
                 .systemBarsPadding()
                 .padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 32.dp),
+                .padding(vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Icon / badge
-            Text(
-                text = "♿",
-                fontSize = 56.sp,
-                textAlign = TextAlign.Center
-            )
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(SkyPrimary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "♿",
+                    fontSize = 36.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
 
-            // Title
             Text(
                 text = stringResource(R.string.disclosure_screen_title),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
+                style = MaterialTheme.typography.headlineSmall,
+                color = TextPrimary,
                 textAlign = TextAlign.Center
             )
 
-            // Required prominent disclosure card
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0x22FFFFFF))
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = GlassSurface,
+                border = BorderStroke(1.dp, GlassBorder)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    // What the app collects / uses
                     SectionHeader(text = stringResource(R.string.disclosure_section_what))
                     BulletItem(text = stringResource(R.string.disclosure_bullet_keypress))
                     BulletItem(text = stringResource(R.string.disclosure_bullet_no_screen))
                     BulletItem(text = stringResource(R.string.disclosure_bullet_no_data))
                     BulletItem(text = stringResource(R.string.disclosure_bullet_local_only))
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // How data is used
                     SectionHeader(text = stringResource(R.string.disclosure_section_how))
                     BulletItem(text = stringResource(R.string.disclosure_how_bullet_volume))
                     BulletItem(text = stringResource(R.string.disclosure_how_bullet_ble))
                     BulletItem(text = stringResource(R.string.disclosure_how_bullet_no_other))
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // User control
                     SectionHeader(text = stringResource(R.string.disclosure_section_control))
                     BulletItem(text = stringResource(R.string.disclosure_control_bullet_disable))
                     BulletItem(text = stringResource(R.string.disclosure_control_bullet_revoke))
                 }
             }
 
-            // Privacy policy link note
             Text(
                 text = stringResource(R.string.disclosure_privacy_note),
-                color = Color(0xAAFFFFFF),
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextMuted,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // Agree button
             Button(
                 onClick = onAgree,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00BFFF))
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SkyPrimary,
+                    contentColor = Color(0xFF041E2B)
+                )
             ) {
                 Text(
-                    stringResource(R.string.disclosure_screen_confirm),
-                    fontSize = 16.sp,
-                    color = Color.Black,
+                    text = stringResource(R.string.disclosure_screen_confirm),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            // Decline button
             TextButton(onClick = onDecline) {
                 Text(
-                    stringResource(R.string.disclosure_screen_cancel),
-                    color = Color(0xAAFFFFFF)
+                    text = stringResource(R.string.disclosure_screen_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary
                 )
             }
         }
@@ -171,20 +206,26 @@ private fun AccessibilityDisclosureScreen(
 private fun SectionHeader(text: String) {
     Text(
         text = text,
-        color = Color(0xFF00BFFF),
+        color = SkySoft,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        modifier = Modifier.padding(bottom = 6.dp)
+        fontSize = 12.sp,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(bottom = 8.dp)
     )
 }
 
 @Composable
 private fun BulletItem(text: String) {
     Row(
-        modifier = Modifier.padding(bottom = 4.dp),
+        modifier = Modifier.padding(bottom = 6.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Text("• ", color = Color(0xAAFFFFFF), fontSize = 13.sp)
-        Text(text, color = Color(0xDDFFFFFF), fontSize = 13.sp)
+        Text("•  ", color = SkyPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = text,
+            color = TextPrimary.copy(alpha = 0.88f),
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
     }
 }

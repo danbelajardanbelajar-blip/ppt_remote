@@ -33,4 +33,76 @@
 
     <!-- Privacy note -->
     <string name="disclosure_privacy_note">Dengan melanjutkan, Anda menyetujui Kebijakan Privasi kami. PPT Remote tidak memproses data di luar perangkat Anda.</string>
+
+    <!-- Windows Companion Setup Guide -->
+    <string name="windows_setup_card_title">Perlu Aplikasi Windows di PC</string>
+    <string name="windows_setup_card_body">Untuk mengontrol PowerPoint, instal dan jalankan aplikasi PPT Remote di laptop/PC Windows Anda terlebih dahulu.</string>
+    <string name="windows_setup_card_cta">Lihat Panduan</string>
+    <string name="windows_setup_card_dismiss">Sudah Terinstal</string>
+
+    <string name="waiting_pc_hint_title">Belum tersambung ke PC?</string>
+    <string name="waiting_pc_hint_body">Pastikan aplikasi PPT Remote di Windows sudah terinstal, berjalan, dan klik Start Listening.</string>
+    <string name="waiting_pc_hint_action">Panduan</string>
+
+    <string name="footer_pc_guide">Panduan PC</string>
+
+    <string name="windows_guide_title">Panduan Koneksi ke PC Windows</string>
+    <string name="windows_guide_subtitle">PPT Remote bekerja bersama aplikasi pendamping di Windows yang terhubung langsung via Bluetooth Low Energy (BLE).</string>
+    <string name="windows_guide_step1_title">1. Instal Aplikasi di Windows</string>
+    <string name="windows_guide_step1_desc">Unduh dan instal PPT Remote versi Windows di laptop/PC Anda melalui halaman rilis resmi GitHub.</string>
+    <string name="windows_guide_step2_title">2. Nyalakan Bluetooth di Kedua Perangkat</string>
+    <string name="windows_guide_step2_desc">Pastikan Bluetooth aktif di HP Android dan PC Windows Anda (tidak perlu pairing manual di Pengaturan).</string>
+    <string name="windows_guide_step3_title">3. Mulai Remote &amp; Start Listening</string>
+    <string name="windows_guide_step3_desc">Tekan \"MULAI REMOTE\" di aplikasi ini, lalu buka PPT Remote di Windows dan klik \"Start Listening\".</string>
+    <string name="windows_guide_step4_title">4. Kendalikan Presentasi</string>
+    <string name="windows_guide_step4_desc">Buka PowerPoint atau aplikasi slide lainnya. Gunakan tombol layar atau tombol Volume Atas/Bawah untuk berpindah slide.</string>
+    <string name="windows_guide_download_label">Tautan Unduhan Aplikasi Windows</string>
+    <string name="windows_guide_open_link">Buka di Browser</string>
+    <string name="windows_guide_copy_link">Salin Link</string>
+    <string name="windows_guide_link_copied">Link unduhan disalin. Kirim ke PC Anda untuk menginstal.</string>
+    <string name="windows_guide_open_link_error">Tidak dapat membuka browser.</string>
+    <string name="windows_guide_close">Mengerti</string>
+
+    <string name="about_dialog_message">Aplikasi ini dibuat untuk mengontrol presentasi PowerPoint di PC melalui koneksi Bluetooth Low Energy (BLE) secara langsung dari HP Android Anda.\n\nPastikan Anda juga telah menginstal dan menjalankan aplikasi pendamping PPT Remote di PC Windows Anda.\n\nVersi %1$s</string>
+
+    <!-- Main screen, dialogs and service notification -->
+    <string name="bluetooth_off_title">Bluetooth Belum Menyala</string>
+    <string name="bluetooth_off_body">Nyalakan Bluetooth di HP agar laptop/PC bisa menemukan dan terhubung ke PPT Remote.</string>
+    <string name="bluetooth_turn_on">Nyalakan Bluetooth</string>
+    <string name="control_previous">PREVIOUS</string>
+    <string name="control_next">NEXT  ▶</string>
+    <string name="control_next_hint">Ketuk atau tekan Volume Atas</string>
+    <string name="remote_stop">◼  Hentikan Remote</string>
+    <string name="idle_title">Siap Mengontrol Slide</string>
+    <string name="idle_body">Aktifkan remote untuk menyiarkan Bluetooth Low Energy ke aplikasi PPT Remote di PC Anda.</string>
+    <string name="remote_start">▶  MULAI REMOTE</string>
+    <string name="footer_about">Tentang</string>
+    <string name="footer_privacy">Privasi</string>
+    <string name="about_dialog_title">Tentang PPT Remote</string>
+    <string name="privacy_dialog_title">Kebijakan Privasi</string>
+    <string name="privacy_dialog_confirm">Mengerti</string>
+    <string name="exit_dialog_title">Tutup Aplikasi &amp; Layanan?</string>
+    <string name="exit_dialog_body">Aplikasi akan dimatikan secara total. Semua proses latar belakang, koneksi Bluetooth, dan notifikasi akan dihentikan sepenuhnya.</string>
+    <string name="exit_dialog_confirm">Ya, Keluar Total</string>
+    <string name="action_cancel">Batal</string>
+    <string name="status_bluetooth_off">Bluetooth Mati</string>
+    <string name="status_stopped">Layanan Berhenti</string>
+    <string name="status_error">Gagal memulai Bluetooth</string>
+    <string name="status_waiting">Menunggu koneksi PC...</string>
+    <string name="toast_bluetooth_required">Bluetooth harus menyala untuk menjalankan remote.</string>
+    <string name="toast_bluetooth_unsupported">Perangkat ini tidak mendukung Bluetooth.</string>
+    <string name="action_close">Tutup</string>
+    <string name="status_connected">Terhubung ke PC</string>
+    <string name="status_connected_named">Terhubung ke PC (%1$s)</string>
+    <string name="permission_dialog_title">Izin Bluetooth Diperlukan</string>
+    <string name="permission_dialog_body">PPT Remote memerlukan izin Perangkat di Sekitar agar bisa terhubung ke PC. Aktifkan izin tersebut di Pengaturan aplikasi.</string>
+    <string name="permission_dialog_open_settings">Buka Pengaturan</string>
+    <string name="notification_initializing">Menginisialisasi...</string>
+    <string name="notification_bluetooth_off">Bluetooth mati — nyalakan Bluetooth</string>
+    <string name="notification_permission_missing">Izin Bluetooth belum diberikan</string>
+    <string name="notification_stop">Hentikan</string>
+    <string name="notification_ble_unsupported">Perangkat tidak mendukung BLE Peripheral</string>
+    <string name="notification_advertise_failed">Gagal broadcast Bluetooth (%1$d)</string>
+    <string name="notification_channel_name">Layanan PPT Remote</string>
+    <string name="privacy_dialog_body">PPT Remote sangat menghargai privasi Anda.\n\n1. Layanan Aksesibilitas: Izin ini murni HANYA digunakan untuk mendeteksi penekanan tombol volume secara lokal di perangkat Anda agar Anda dapat mengganti slide presentasi saat aplikasi berjalan di latar belakang.\n\n2. Data Pengguna: Kami sama sekali tidak merekam ketikan, tidak melihat layar Anda, dan tidak mengumpulkan, menyimpan, atau mengirimkan data pribadi apa pun ke server mana pun.\n\nSemua komunikasi terjadi secara langsung dan lokal antara HP Android dan PC Anda melalui koneksi Bluetooth.</string>
 </resources>

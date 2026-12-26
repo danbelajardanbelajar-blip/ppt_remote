@@ -12,6 +12,7 @@ pyautogui.FAILSAFE = False
 
 class MainApp:
     def __init__(self):
+        self.is_closing = False
         self.root = tk.Tk()
         self.ui = AppUI(self.root, self.on_start_stop, self.on_key_remap)
         self.key_mapping = {
@@ -38,10 +39,14 @@ class MainApp:
         self.key_mapping[action] = key
 
     def on_status_change(self, text):
+        if self.is_closing:
+            return
         # Update UI safely from asyncio thread
         self.root.after(0, self.ui.update_status, text)
 
     def on_command_received(self, command):
+        if self.is_closing:
+            return
         logging.info(f"Command received: {command}")
         self.root.after(0, self._handle_command_on_ui_thread, command)
 
@@ -57,8 +62,14 @@ class MainApp:
 
     def run(self):
         def on_closing():
+            self.is_closing = True
             if self.ui.is_running:
-                self.on_start_stop(False)
+                # Let the phone be disconnected cleanly before the loop goes away
+                stopping = asyncio.run_coroutine_threadsafe(self.bt_manager.stop(), self.loop)
+                try:
+                    stopping.result(timeout=3)
+                except Exception as e:
+                    logging.warning(f"Bluetooth did not stop cleanly: {e!r}")
             self.loop.call_soon_threadsafe(self.loop.stop)
             self.root.destroy()
 
